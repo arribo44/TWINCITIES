@@ -21,6 +21,11 @@ from translations import DEFAULT_LANGUAGE, LANGUAGES, TRANSLATIONS
 # lit le fichier .env à côté de app.py (les variables déjà définies dans l'environnement priment)
 load_dotenv(Path(__file__).with_name(".env"))
 
+__version__ = "1.1.0"
+
+# Wikimedia demande un User-Agent qui identifie l'outil et permet de joindre son auteur
+USER_AGENT = f"TwinCities/{__version__} (https://github.com/arribo44/TWINCITIES)"
+
 DATABASE = Path(__file__).with_name("twin_cities.db")
 ADMIN_USER = os.environ.get("ADMIN_USER", "admin")
 # Pas de mot de passe par défaut : sans ADMIN_PASSWORD, le back-office est inaccessible.
@@ -1190,7 +1195,7 @@ def run_sparql(query, timeout=20):
     params = urllib.parse.urlencode({"query": query})
     req = urllib.request.Request(f"{WIKIDATA_SPARQL_URL}?{params}")
     req.add_header("Accept", "application/sparql-results+json")
-    req.add_header("User-Agent", "TwinCities/1.0 (https://github.com/arribo44/TWINCITIES)")
+    req.add_header("User-Agent", USER_AGENT)
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.load(resp).get("results", {}).get("bindings", [])
 
@@ -1313,7 +1318,7 @@ def api_admin_wikidata_twins():
     params = urllib.parse.urlencode({"query": sparql})
     req = urllib.request.Request(f"{url}?{params}")
     req.add_header("Accept", "application/sparql-results+json")
-    req.add_header("User-Agent", "TwinCities/1.0 (https://localhost)")
+    req.add_header("User-Agent", USER_AGENT)
     try:
         with urllib.request.urlopen(req, timeout=20) as resp:
             data = json.load(resp)
@@ -1418,7 +1423,7 @@ def fetch_wikidata_population(id_wikidata):
     params = urllib.parse.urlencode({"query": sparql})
     req = urllib.request.Request(f"{url}?{params}")
     req.add_header("Accept", "application/sparql-results+json")
-    req.add_header("User-Agent", "TwinCities/1.0 (https://localhost)")
+    req.add_header("User-Agent", USER_AGENT)
     with urllib.request.urlopen(req, timeout=20) as resp:
         data = json.load(resp)
 
