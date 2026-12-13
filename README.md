@@ -143,7 +143,7 @@ app.py               Flask application: routes, API, security, i18n helpers
 translations.py      Interface texts (French / English)
 init_db.py           Creates an empty database with sample data
 twin_cities.db       SQLite database (published with the project)
-templates/           Jinja templates (public pages, back office, 404)
+templates/           Jinja templates (public pages, back office, error pages 400 / 404 / 500)
 static/js/           Front-end scripts (map, statistics, back office, i18n)
 static/flags/        Cached country flags (downloaded from flagcdn.com)
 .env.example         Configuration template

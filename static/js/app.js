@@ -298,13 +298,22 @@ function bindSearch() {
 }
 
 function loadData() {
-    fetchJson("/api/map").then((mapData) => {
+    return fetchJson("/api/map").then((mapData) => {
         computeTwinCounts(mapData.links);
         renderCities(mapData.cities);
     });
 }
 
+// lien direct vers une ville, par exemple /?city=42 (utilisé par la page 404)
+function cityIdFromUrl() {
+    const raw = new URLSearchParams(window.location.search).get("city");
+    return /^\d+$/.test(raw || "") ? Number(raw) : null;
+}
+
 window.addEventListener("DOMContentLoaded", () => {
     bindSearch();
-    loadData();
+    loadData().then(() => {
+        const cityId = cityIdFromUrl();
+        if (cityId !== null && markerById.has(cityId)) selectCity(cityId);
+    });
 });

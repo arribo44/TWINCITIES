@@ -1,0 +1,15 @@
+{% extends "_error.html" %}
+{# Erreur serveur : aucune requête en base ici, l'erreur vient peut-être d'elle #}
+{% block title %}{{ t('500.title') }}{% endblock %}
+{% block svg_label %}{{ t('500.svg_label') }}{% endblock %}
+{% block code %}500{% endblock %}
+{% block symbol %}&#x26A1;{% endblock %}
+{% block content %}
+    <h1>{{ t('500.heading') }}</h1>
+    <p>{{ t('500.text') }}</p>
+
+    <div class="actions">
+        <a class="btn btn-primary" href="{{ back_url }}"><i class="fas fa-redo"></i> {{ t('500.retry') }}</a>
+        <a class="btn btn-outline" href="/"><i class="fas fa-globe-europe"></i> {{ t('404.back_map') }}</a>
+    </div>
+{% endblock %}

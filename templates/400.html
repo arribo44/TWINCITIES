@@ -1,0 +1,16 @@
+{% extends "_error.html" %}
+{# Requête refusée : le plus souvent un jeton CSRF expiré (formulaire ouvert avant un redémarrage du serveur) #}
+{% block title %}{{ t('400.title') }}{% endblock %}
+{% block svg_label %}{{ t('400.svg_label') }}{% endblock %}
+{% block code %}400{% endblock %}
+{% block symbol %}&#x231B;{% endblock %}
+{% block content %}
+    {% set kind = 'csrf' if reason == 'csrf' else 'bad' %}
+    <h1>{{ t('400.' ~ kind ~ '.heading') }}</h1>
+    <p>{{ t('400.' ~ kind ~ '.text') }}</p>
+
+    <div class="actions">
+        <a class="btn btn-primary" href="{{ back_url }}"><i class="fas fa-redo"></i> {{ t('400.back_form') }}</a>
+        <a class="btn btn-outline" href="/"><i class="fas fa-globe-europe"></i> {{ t('404.back_map') }}</a>
+    </div>
+{% endblock %}

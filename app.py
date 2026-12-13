@@ -561,6 +561,15 @@ def safe_next_url(target, default="admin"):
     return url_for(default)
 
 
+def referrer_path():
+    """Chemin de la page précédente si elle appartient à ce site, sinon None."""
+    parts = urllib.parse.urlsplit(request.referrer or "")
+    if not parts.path or parts.netloc != request.host:
+        return None
+    path = parts.path + (f"?{parts.query}" if parts.query else "")
+    return safe_next_url(path, default="home")
+
+
 def get_lang():
     if "lang" not in g:
         lang = request.cookies.get("lang")
@@ -637,7 +646,8 @@ def csrf_protect():
     if not expected or not hmac.compare_digest(sent, expected):
         if request.path.startswith("/api/"):
             return jsonify({"error": t("error.csrf")}), 400
-        abort(400, t("error.csrf"))
+        # cas courant : formulaire ouvert avant un redémarrage du serveur (nouvelle clé de session)
+        return render_template("400.html", reason="csrf", back_url=referrer_path() or url_for("home")), 400
     return None
 
 
@@ -1570,16 +1580,42 @@ def api_admin_delete_twin(twin_id):
     return jsonify({"deleted": twin_id})
 
 
+def wants_json():
+    return request.path.startswith("/api/") or request.path == "/flag"
+
+
+@app.errorhandler(400)
+def bad_request(error):
+    if wants_json():
+        return jsonify({"error": t("error.bad_request")}), 400
+    return render_template("400.html", reason="bad", back_url=referrer_path() or url_for("home")), 400
+
+
+@app.errorhandler(500)
+def internal_error(error):
+    # Flask a déjà journalisé l'exception. Aucun accès à la base ici : l'erreur vient peut-être d'elle.
+    if wants_json():
+        return jsonify({"error": t("error.internal")}), 500
+    # « Réessayer » recharge la page en GET ; après un envoi de formulaire, on revient à la page précédente
+    retry = request.full_path.rstrip("?") if request.method == "GET" else referrer_path()
+    try:
+        return render_template("500.html", back_url=safe_next_url(retry, default="home")), 500
+    except Exception:
+        app.logger.exception("Impossible d'afficher la page 500")
+        return "Internal Server Error", 500, {"Content-Type": "text/plain; charset=utf-8"}
+
+
 @app.errorhandler(404)
 def page_not_found(error):
-    if request.path.startswith("/api/") or request.path == "/flag":
+    if wants_json():
         return jsonify({"error": t("error.not_found")}), 404
     fact = None
     try:
         # un jumelage tiré au hasard, pour agrémenter la page d'erreur
         fact = query_db(
             """
-            SELECT v1.nom AS ville1, v1.pays AS pays1, v2.nom AS ville2, v2.pays AS pays2, t.distance_km
+            SELECT v1.id AS ville1_id, v1.nom AS ville1, v1.pays AS pays1,
+                   v2.nom AS ville2, v2.pays AS pays2, t.distance_km
             FROM TwinCities t
             JOIN Villes v1 ON v1.id = t.ville1_id
             JOIN Villes v2 ON v2.id = t.ville2_id
