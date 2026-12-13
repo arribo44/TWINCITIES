@@ -151,7 +151,7 @@ function updateStats(stats) {
 }
 
 function flagImg(country) {
-    return `<img src="/flag?country=${encodeURIComponent(country)}" class="flag-icon" alt="" onerror="this.remove()" />`;
+    return `<img src="/flag?country=${encodeURIComponent(country)}" class="flag-icon" alt="" data-onerror="remove" />`;
 }
 
 function cityCell(city, country) {

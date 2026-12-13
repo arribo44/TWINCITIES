@@ -107,6 +107,8 @@ Each variable can be set in `.env` or directly in the environment. Values from t
 | `ADMIN_USER` | Back-office username | `admin` |
 | `ADMIN_PASSWORD` | Back-office password | *(none: back office disabled)* |
 | `FLASK_SECRET` | Key used to sign session cookies | random at each start (sessions are lost on restart) |
+| `LOGIN_MAX_ATTEMPTS` | Failed sign-ins allowed per IP address before it is blocked | `5` |
+| `LOGIN_WINDOW_SECONDS` | Period over which failures are counted, and length of the block | `900` (15 min) |
 | `FLASK_DEBUG` | `1` enables debug mode and auto-reload | `0` |
 | `FLASK_HOST` | Listening address | `127.0.0.1` |
 | `FLASK_PORT` | Listening port | `5000` |
@@ -157,8 +159,12 @@ The language switch picks the new language up automatically.
 ## Security notes
 
 - **Back-office access**: the back office requires a login. Passwords are compared in constant time.
+- **Brute force**: after 5 failed sign-ins within 15 minutes, an IP address is blocked (HTTP 429) until the oldest failure is more than 15 minutes old, even with the right password. A successful sign-in resets the counter. Counters are kept in memory: they reset on restart and apply per worker process. Behind a reverse proxy, use `ProxyFix` so that the client address, not the proxy's, is counted.
 - **CSRF**: every write request (`POST`, `PUT`, `DELETE`) must carry a per-session token.
 - **Escaping**: user and Wikidata content is escaped before being inserted into the page.
+- **Redirects**: the `next` parameter of the login and language pages only accepts local paths.
+- **Security headers**: every response carries a Content-Security-Policy (scripts limited to the app and its CDNs, the only inline script allowed through a per-request nonce, no framing), `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` and `Cross-Origin-Opener-Policy`. If you add an external script, font or API, add its origin to `content_security_policy()` in `app.py`; inline `<script>` blocks need `nonce="{{ csp_nonce() }}"`, and inline event handlers (`onclick=`…) are blocked.
+- **HSTS** is sent only on HTTPS requests. Behind a reverse proxy that terminates TLS, wrap the app with Werkzeug's `ProxyFix` so that Flask sees the original scheme.
 - **Production**: `python app.py` runs Flask's development server. For a public deployment, use a WSGI server instead (for example `gunicorn app:app`) behind HTTPS.
 
 ## Data sources and credits

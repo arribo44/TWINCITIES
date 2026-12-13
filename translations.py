@@ -78,6 +78,7 @@ TRANSLATIONS = {
         "login.password": "Mot de passe",
         "login.submit": "Connexion",
         "login.error": "Identifiants invalides",
+        "login.too_many": "Trop de tentatives de connexion. Réessayez dans {minutes} min.",
 
         "404.title": "Page introuvable - Twin Cities",
         "404.svg_label": "Deux villes reliées par un lien de jumelage interrompu",
@@ -292,6 +293,7 @@ TRANSLATIONS = {
         "login.password": "Password",
         "login.submit": "Sign in",
         "login.error": "Invalid credentials",
+        "login.too_many": "Too many sign-in attempts. Try again in {minutes} min.",
 
         "404.title": "Page not found - Twin Cities",
         "404.svg_label": "Two cities joined by a broken twinning link",

@@ -69,3 +69,20 @@ document.addEventListener("DOMContentLoaded", () => {
         el.textContent = countryName(el.dataset.country);
     });
 });
+
+// Images en échec (drapeaux absents) : remplace les attributs onerror="…" inline,
+// bloqués par la Content-Security-Policy. data-onerror="remove" retire l'image, "hide" la masque.
+function handleBrokenImage(img) {
+    if (img.dataset.onerror === "remove") img.remove();
+    else if (img.dataset.onerror === "hide") img.style.display = "none";
+}
+
+document.addEventListener("error", (event) => {
+    const el = event.target;
+    if (el instanceof HTMLImageElement && el.dataset.onerror) handleBrokenImage(el);
+}, true);
+
+// images déjà en échec avant le chargement de ce script (page 404)
+document.querySelectorAll("img[data-onerror]").forEach((img) => {
+    if (img.complete && img.naturalWidth === 0) handleBrokenImage(img);
+});
