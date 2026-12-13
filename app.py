@@ -3,6 +3,7 @@ import json
 import math
 import os
 import secrets
+import threading
 import time
 import unicodedata
 import urllib.parse
@@ -547,8 +548,15 @@ def flag_image():
 
 
 def safe_next_url(target, default="admin"):
-    # n'accepte qu'un chemin local, pour éviter les redirections vers un site externe
-    if target and target.startswith("/") and not target.startswith("//") and "\\" not in target:
+    """N'accepte qu'un chemin local, pour éviter les redirections vers un site externe.
+
+    Les caractères de contrôle sont refusés : navigateurs et Werkzeug suppriment
+    tabulations et retours à la ligne, si bien que « /\\t/evil.com » deviendrait « //evil.com ».
+    """
+    if not target or any(ord(ch) < 0x20 or ord(ch) == 0x7F or ch == "\\" for ch in target):
+        return url_for(default)
+    parts = urllib.parse.urlsplit(target)
+    if target.startswith("/") and not target.startswith("//") and not parts.scheme and not parts.netloc:
         return target
     return url_for(default)
 
@@ -658,17 +666,83 @@ def stats_page():
     return render_template("stats.html")
 
 
+class LoginThrottle:
+    """Limite les échecs de connexion par adresse IP, sur une fenêtre glissante.
+
+    Les compteurs sont en mémoire : ils sont remis à zéro au redémarrage et propres
+    à chaque processus (avec plusieurs workers gunicorn, la limite vaut par worker).
+    """
+
+    def __init__(self, max_attempts, window_seconds):
+        self.max_attempts = max_attempts
+        self.window = window_seconds
+        self._failures = {}
+        self._lock = threading.Lock()
+
+    def _recent(self, key, now):
+        recent = [ts for ts in self._failures.get(key, []) if now - ts < self.window]
+        if recent:
+            self._failures[key] = recent
+        else:
+            self._failures.pop(key, None)
+        return recent
+
+    def retry_after(self, key):
+        """Secondes à attendre avant un nouvel essai, ou 0 si l'adresse n'est pas bloquée."""
+        now = time.monotonic()
+        with self._lock:
+            recent = self._recent(key, now)
+            if len(recent) < self.max_attempts:
+                return 0
+            # le blocage tombe quand l'échec le plus ancien sort de la fenêtre
+            return max(1, math.ceil(recent[-self.max_attempts] + self.window - now))
+
+    def record_failure(self, key):
+        now = time.monotonic()
+        with self._lock:
+            self._recent(key, now)
+            self._failures.setdefault(key, []).append(now)
+            if len(self._failures) > 10000:
+                # purge les adresses sans échec récent, pour borner la mémoire
+                for other in list(self._failures):
+                    self._recent(other, now)
+
+    def reset(self, key):
+        with self._lock:
+            self._failures.pop(key, None)
+
+
+login_throttle = LoginThrottle(
+    max_attempts=int(os.environ.get("LOGIN_MAX_ATTEMPTS", "5")),
+    window_seconds=int(os.environ.get("LOGIN_WINDOW_SECONDS", "900")),
+)
+
+
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if request.method == "POST":
+        # derrière un reverse proxy, remote_addr est celui du proxy : voir ProxyFix dans le README
+        client = request.remote_addr or "unknown"
+        wait = login_throttle.retry_after(client)
+        if wait:
+            # vérifié avant le mot de passe : une adresse bloquée ne peut plus rien tester
+            app.logger.warning("Connexion bloquée pour %s (trop d'échecs)", client)
+            response = app.make_response(
+                (render_template("login.html", error=t("login.too_many", minutes=math.ceil(wait / 60))), 429)
+            )
+            response.headers["Retry-After"] = str(wait)
+            return response
         data = request.form
         username = data.get("username", "")
         password = data.get("password", "")
         if ADMIN_PASSWORD and hmac.compare_digest(username, ADMIN_USER) and hmac.compare_digest(password, ADMIN_PASSWORD):
+            login_throttle.reset(client)
             session.clear()
             session["admin_logged_in"] = True
             session["admin_user"] = username
             return redirect(safe_next_url(request.args.get("next")))
+        login_throttle.record_failure(client)
+        app.logger.warning("Échec de connexion depuis %s", client)
         return render_template("login.html", error=t("login.error"))
     return render_template("login.html")
 
@@ -1519,9 +1593,47 @@ def page_not_found(error):
     return render_template("404.html", path=request.path, fact=fact), 404
 
 
+def get_csp_nonce():
+    # nonce propre à chaque requête, pour autoriser le seul script inline (_i18n.html)
+    if "csp_nonce" not in g:
+        g.csp_nonce = secrets.token_urlsafe(16)
+    return g.csp_nonce
+
+
+app.jinja_env.globals["csp_nonce"] = get_csp_nonce
+
+# Origines externes utilisées par les pages (CDN, tuiles de carte, polices, contours des pays).
+CDN_SOURCES = "https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com"
+
+
+def content_security_policy(nonce):
+    return "; ".join([
+        "default-src 'self'",
+        f"script-src 'self' {CDN_SOURCES} 'nonce-{nonce}'",
+        # styles inline (attributs style=, Leaflet, Chart.js) et polices Google importées par AdminLTE
+        f"style-src 'self' 'unsafe-inline' {CDN_SOURCES} https://fonts.googleapis.com",
+        f"font-src 'self' data: {CDN_SOURCES} https://fonts.gstatic.com",
+        f"img-src 'self' data: https://*.tile.openstreetmap.org {CDN_SOURCES}",
+        "connect-src 'self' https://raw.githubusercontent.com",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+    ])
+
+
 @app.after_request
 def set_secure_headers(response):
-    response.headers['X-Content-Type-Options'] = 'nosniff'
+    headers = response.headers
+    headers["X-Content-Type-Options"] = "nosniff"
+    headers["X-Frame-Options"] = "DENY"
+    headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()"
+    headers["Cross-Origin-Opener-Policy"] = "same-origin"
+    headers["Content-Security-Policy"] = content_security_policy(get_csp_nonce())
+    if request.is_secure:
+        # HSTS n'a de sens qu'en HTTPS ; derrière un proxy, voir ProxyFix dans le README
+        headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     return response
 
 

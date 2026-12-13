@@ -173,9 +173,9 @@
         <i class="fas fa-lightbulb" style="color: var(--accent-2)"></i>
         {% set km = "{:,.0f}".format(fact.distance_km) %}
         {{ t('404.fact_intro') }}
-        <img src="/flag?country={{ fact.pays1 | urlencode }}" alt="" onerror="this.remove()" /><strong>{{ fact.ville1 }}</strong> (<span data-country="{{ fact.pays1 }}">{{ fact.pays1 }}</span>)
+        <img src="/flag?country={{ fact.pays1 | urlencode }}" alt="" data-onerror="remove" /><strong>{{ fact.ville1 }}</strong> (<span data-country="{{ fact.pays1 }}">{{ fact.pays1 }}</span>)
         {{ t('404.fact_twinned') }}
-        <img src="/flag?country={{ fact.pays2 | urlencode }}" alt="" onerror="this.remove()" /><strong>{{ fact.ville2 }}</strong> (<span data-country="{{ fact.pays2 }}">{{ fact.pays2 }}</span>),
+        <img src="/flag?country={{ fact.pays2 | urlencode }}" alt="" data-onerror="remove" /><strong>{{ fact.ville2 }}</strong> (<span data-country="{{ fact.pays2 }}">{{ fact.pays2 }}</span>),
         {{ t('404.fact_distance', km=km.replace(",", "\u202f") if lang == "fr" else km) }}
     </div>
     {% endif %}

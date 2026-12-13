@@ -178,7 +178,7 @@ function showTwinSection(city) {
             item.className = "list-group-item twin-result";
             const countryUrl = `/flag?country=${encodeURIComponent(twin.twin_pays)}`;
             item.innerHTML = `
-                <img src="${escapeHtml(countryUrl)}" class="flag-icon" alt="${escapeHtml(t("twins.flag_alt", { country: countryName(twin.twin_pays) }))}" onerror="this.style.display='none'" />
+                <img src="${escapeHtml(countryUrl)}" class="flag-icon" alt="${escapeHtml(t("twins.flag_alt", { country: countryName(twin.twin_pays) }))}" data-onerror="hide" />
                 <strong>${escapeHtml(twin.twin_nom)}</strong> (${escapeHtml(countryName(twin.twin_pays))}) — ${formatNumber(Math.round(twin.distance_km))} km`;
             item.addEventListener("click", () => {
                 document.getElementById("searchInput").value = twin.twin_nom;
